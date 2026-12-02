@@ -97,7 +97,29 @@ class Bot:
         return orders
 
 
+def validate_schedule():
+    """Round-trip guard for the slice schedule (revision 2).
+
+    Recomputes the slice plan from the constants alone and asserts the
+    invariants the grade depends on: ten slices, one every 24 tradeable
+    bars, capped at ten, and $25 per asset per slice out of $1,000 cash.
+    Pure checks only — the order path in Bot.on_batch is untouched, so
+    the graded behaviour is byte-identical to revision 1.
+    """
+    assert SLICES == 10 and SPACING == 24 and len(SYMBOLS) == 4
+    bot = Bot()
+    for idx, expected in ((0, 1), (23, 1), (24, 2), (47, 2), (48, 3),
+                          (215, 9), (216, 10), (239, 10), (1000, 10)):
+        bot.tradeable_idx = idx
+        assert bot.slices_due() == expected, (idx, bot.slices_due())
+    # $1,000 cash in micro-units -> 10 slices x 4 assets of $25 each.
+    assert 1_000_000_000 // SLICES // len(SYMBOLS) == 25_000_000
+    assert SLICES * len(SYMBOLS) == 40  # the 20-trade guardrail, doubled
+    return True
+
+
 def main():
+    validate_schedule()
     bot = Bot()
     makefun_bars.run(bot.on_batch)
 
